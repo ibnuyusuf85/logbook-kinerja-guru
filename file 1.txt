@@ -1,0 +1,100 @@
+import streamlit as st
+import pandas as pd
+from docx import Document
+from docx.shared import Inches
+from io import BytesIO
+from datetime import datetime
+
+# Konfigurasi Halaman
+st.set_page_config(page_title="Logbook Kinerja Guru", layout="wide")
+
+# Inisialisasi Session State untuk menyimpan data
+if 'data_kinerja' not in st.session_state:
+    st.session_state.data_kinerja = pd.DataFrame(columns=['Hari', 'Tanggal', 'Kegiatan', 'Kelas', 'Keterangan'])
+
+# Judul Aplikasi
+st.title("📝 Logbook Kinerja Harian Tenaga Pendidik")
+st.markdown("---")
+
+# Layout Form Input
+with st.container():
+    st.subheader("Input Aktivitas Baru")
+    col1, col2 = st.columns(2)
+    
+    with col1:
+        hari = st.selectbox("Hari", ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"])
+        tanggal = st.date_date = st.date_input("Tanggal", datetime.now())
+        kelas = st.text_input("Kelas", placeholder="Contoh: XI-MIPA 1")
+        
+    with col2:
+        kegiatan = st.text_area("Kegiatan", placeholder="Deskripsikan aktivitas pengajaran atau tugas lainnya...")
+        keterangan = st.text_input("Keterangan (Opsional)", placeholder="Contoh: Selesai, Terkendala, dsb.")
+
+    if st.button("➕ Tambah ke Tabel"):
+        new_data = pd.DataFrame({
+            'Hari': [hari],
+            'Tanggal': [tanggal.strftime('%d-%m-%Y')],
+            'Kegiatan': [kegiatan],
+            'Kelas': [kelas],
+            'Keterangan': [keterangan]
+        })
+        st.session_state.data_kinerja = pd.concat([st.session_state.data_kinerja, new_data], ignore_index=True)
+        st.success("Data berhasil ditambahkan!")
+
+st.markdown("---")
+
+# Tampilan Tabel Preview
+st.subheader("📊 Preview Data Bulan Ini")
+if not st.session_state.data_kinerja.empty:
+    st.dataframe(st.session_state.data_kinerja, use_container_width=True)
+    
+    col_action1, col_action2 = st.columns([1, 5])
+    
+    with col_action1:
+        if st.button("🗑️ Reset Tabel", type="secondary"):
+            st.session_state.data_kinerja = pd.DataFrame(columns=['Hari', 'Tanggal', 'Kegiatan', 'Kelas', 'Keterangan'])
+            st.rerun()
+
+    # Fungsi Membuat Dokumen Word
+    def create_word_doc(df):
+        doc = Document()
+        doc.add_heading('Laporan Aktivitas Kinerja Harian Tenaga Pendidik', 0)
+        
+        # Tambah Tabel
+        table = doc.add_table(rows=1, cols=5)
+        table.style = 'Table Grid'
+        
+        # Header
+        hdr_cells = table.rows[0].cells
+        hdr_cells[0].text = 'No'
+        hdr_cells[1].text = 'Hari/Tanggal'
+        hdr_cells[2].text = 'Kegiatan'
+        hdr_cells[3].text = 'Kelas'
+        hdr_cells[4].text = 'Keterangan'
+        
+        # Isi Data
+        for i, row in df.iterrows():
+            row_cells = table.add_row().cells
+            row_cells[0].text = str(i + 1)
+            row_cells[1].text = f"{row['Hari']}, {row['Tanggal']}"
+            row_cells[2].text = str(row['Kegiatan'])
+            row_cells[3].text = str(row['Kelas'])
+            row_cells[4].text = str(row['Keterangan'])
+            
+        # Simpan ke Buffer
+        bio = BytesIO()
+        doc.save(bio)
+        return bio.getvalue()
+
+    # Tombol Unduh
+    with col_action2:
+        nama_bulan = datetime.now().strftime("%B_%Y")
+        file_word = create_word_doc(st.session_state.data_kinerja)
+        st.download_button(
+            label="📥 Unduh Laporan (Word)",
+            data=file_word,
+            file_name=f"Laporan_Kinerja_{nama_bulan}.docx",
+            mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        )
+else:
+    st.info("Belum ada data yang diinput.")
